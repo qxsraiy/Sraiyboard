@@ -34,7 +34,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="远程设备状态监控台"
+            android:text="对方状态显示"
             android:textColor="#7F8C8D"
             android:textSize="14sp" />
 
