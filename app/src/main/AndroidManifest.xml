@@ -21,6 +21,19 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- On-demand receiver for Sraiy board protocol + status bar bridge.
+             No Service, no foreground notification, no persistent background process. -->
+        <receiver
+            android:name=".StatusReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="cn.xtay.sraiy.ACTION_STATUS_UPDATE" />
+                <action android:name="cn.xtay.sraiy.api.RESP_STATUS" />
+                <action android:name="cn.xtay.sraiy.board.REQ_PUSH" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>
