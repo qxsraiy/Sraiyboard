@@ -120,8 +120,9 @@ public final class CameraLeftStatusView extends View {
         if (rawApp.isEmpty()) { displayText = "亮屏"; return; }
         int count = rawApp.codePointCount(0, rawApp.length());
         if (count <= 4) { displayText = rawApp; return; }
-        int end = rawApp.offsetByCodePoints(0, 4);
-        displayText = rawApp.substring(0, end) + "…";
+        // > 4 个字：显示前 3 个字 + 三个点（ASCII ...）
+        int end = rawApp.offsetByCodePoints(0, 3);
+        displayText = rawApp.substring(0, end) + "...";
     }
 
     private float dp(float v) {

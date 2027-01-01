@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.os.Build;
 import android.util.Log;
 import android.view.ViewGroup;
@@ -266,8 +267,61 @@ public final class StatusBarModule extends XposedModule {
                 }
             }
             Log.i(TAG, "Sraiy broadcast bridge installed, hooks=" + count);
+            installCompanionPartnerFix(loader);
         } catch (Throwable t) {
             Log.e(TAG, "Sraiy bridge install failed", t);
+        }
+    }
+
+    /**
+     * 2.4.x Sraiy's CompanionApiReceiver still reads partner id from prefs key
+     * "bound_status_cache"/"bounded_device_id", but Sraiy 2.4.0+ no longer writes that
+     * legacy cache key (it uses CredentialStore.partnerId). Without this sync,
+     * CMD_HEART / CMD_LOCATION return early because partnerId is empty.
+     * This hook only fills the missing legacy pref from Sraiy's own CredentialStore;
+     * no Sraiy APK change, no credential is logged or sent anywhere.
+     */
+    private void installCompanionPartnerFix(ClassLoader loader) {
+        try {
+            Class<?> cls = Class.forName("cn.xtay.sraiy.api.CompanionApiReceiver", false, loader);
+            Method onReceive = cls.getDeclaredMethod("onReceive", Context.class, Intent.class);
+            onReceive.setAccessible(true);
+            hook(onReceive).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
+                try {
+                    Object c = chain.getArg(0);
+                    if (c instanceof Context) syncCompanionPartnerPref((Context) c, loader);
+                } catch (Throwable t) {
+                    Log.w(TAG, "sync companion partner pref failed: " + t);
+                }
+                return chain.proceed();
+            });
+            Log.i(TAG, "CompanionApiReceiver partner pref sync hook installed");
+        } catch (Throwable t) {
+            Log.w(TAG, "CompanionApiReceiver hook unavailable: " + t);
+        }
+    }
+
+    private static void syncCompanionPartnerPref(Context ctx, ClassLoader loader) {
+        try {
+            Context app = ctx.getApplicationContext();
+            if (app == null) app = ctx;
+            Class<?> credStore = Class.forName("cn.xtay.sraiy.net.CredentialStore", false, loader);
+            Object instance = credStore.getField("INSTANCE").get(null);
+            Method load = credStore.getMethod("load", Context.class);
+            Object cred = load.invoke(instance, app);
+            if (cred == null) return;
+            Object pidObj = cred.getClass().getMethod("getPartnerId").invoke(cred);
+            if (!(pidObj instanceof String)) return;
+            String partner = ((String) pidObj).trim();
+            if (partner.isEmpty()) return;
+            SharedPreferences prefs = app.getSharedPreferences("bound_status_cache", Context.MODE_PRIVATE);
+            String old = prefs.getString("bounded_device_id", "");
+            if (!partner.equals(old)) {
+                prefs.edit().putString("bounded_device_id", partner).apply();
+                Log.i(TAG, "synced bounded_device_id for companion API");
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "syncCompanionPartnerPref error: " + t);
         }
     }
 
